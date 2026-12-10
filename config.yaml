@@ -1,0 +1,77 @@
+seed: 42
+rounds: 4
+gpus: 8
+probe: data/probe/cases.jsonl
+
+models:
+  qwen35:
+    base: Qwen/Qwen3.5-9B
+    base_dir: checkpoints/qwen35-base
+    proposer_adapter: checkpoints/qwen35-proposer
+    proposer_repo: Ryougetsu/C-VIS-Qwen3.5-9B-Proposer-4cat-v7
+    proposer_revision: d842ba2f86919d2e47a02d165b959ec8b6ace4d3
+    output: runs/qwen35
+  qwen3vl:
+    base: Qwen/Qwen3-VL-8B-Instruct
+    base_dir: checkpoints/qwen3vl-base
+    proposer_adapter: checkpoints/qwen3vl-proposer
+    proposer_repo: Ryougetsu/C-VIS-Qwen3-VL-8B-Instruct-Proposer-4cat-v7
+    proposer_revision: 03315b35547798cd32f6d6ddc8f674476df172da
+    output: runs/qwen3vl
+
+curriculum:
+  budget: 640
+  probe_attempts: 8
+  epsilon: 0.2
+  direction: [-5, 0, 5] # easy, medium, hard
+
+synthesis:
+  batch_size: 128
+  votes: 10
+  agreement_band: 0.3
+  render_repairs: 2
+  render_timeout: 60
+  render_workers: 8
+  render_image: cvis-render
+
+inference:
+  generation_gpus: 4
+  max_model_len: 16384
+  max_num_seqs: 64
+  gpu_memory_utilization: 0.85
+  max_lora_rank: 16
+  image_max_pixels: 1048576
+  sampling:
+    temperature: 0.7
+    top_p: 0.95
+    top_k: 20
+    presence_penalty: 1.5
+    repetition_penalty: 1.0
+    max_tokens: 4096
+
+grpo:
+  learning_rate: 1.0e-6
+  beta: 0.01
+  warmup_ratio: 0.03
+  lr_scheduler_type: cosine
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  rollout_prompts: 32
+  num_generations: 8
+  optimizer_batch_size: 32
+  per_device_train_batch_size: 1
+  max_prompt_length: 2048
+  max_completion_length: 2048
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+  vllm_gpu_memory_utilization: 0.2
+  deepspeed: zero3
+
+warmstart:
+  epochs: 2
+  learning_rate: 1.0e-4
+  batch_size: 16
+  lora_rank: 16
+  lora_alpha: 32
+  max_length: 4096

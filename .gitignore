@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+.env
+.env.*
+*.pem
+*.key
+checkpoints/
+runs/
+/data/
