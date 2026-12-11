@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 import random
 import re
+import signal
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
 
 from PIL import Image
 
@@ -44,28 +48,62 @@ def render_request(case):
     ]
 
 
+def read_diagnostics(stream, tail):
+    for chunk in iter(lambda: stream.read(4096), b""):
+        tail.extend(chunk)
+        del tail[:-4096]
+
+
 def render_code(response, directory, config):
     code = FENCED_PYTHON.fullmatch(response.rsplit("</think>", 1)[-1])
     if code is None:
         return "Missing fenced Python code."
     directory.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run([
-        "docker", "run", "--rm", "-i", "--pull=never", "--network=none", "--read-only",
-        "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop=ALL",
-        "--security-opt=no-new-privileges", "--pids-limit=64", "--memory=1g",
-        "--log-driver=none", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m",
-        "--mount", f"type=bind,src={directory.resolve()},dst=/output",
-        "-e", "OUTPUT_IMAGE=/output/image.png", "-e", "HOME=/tmp", "-e", "MPLCONFIGDIR=/tmp",
-        "-e", "MPLBACKEND=Agg", "-e", "OPENBLAS_NUM_THREADS=1",
-        config["render_image"], "sh", "-c",
-        'timeout -k 3s "$1" python -I - >/dev/null 2>/tmp/error; result=$?; '
-        'tail -c 4096 /tmp/error >&2; exit "$result"',
-        "render", str(config["render_timeout"]),
-    ], input=code[1], text=True, encoding="utf-8", capture_output=True)
-    if result.returncode in (125, 126, 127):
-        raise RuntimeError(f"Docker failed to start the renderer: {result.stderr.strip()}")
-    if result.returncode:
-        return result.stderr.strip() or f"Renderer exit status {result.returncode}"
+    directory = directory.resolve()
+    with TemporaryDirectory(dir=directory) as scratch:
+        scratch = Path(scratch)
+        script = scratch / "render.py"
+        script.write_text(code[1], encoding="utf-8")
+        env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "LD_LIBRARY_PATH")
+               if key in os.environ}
+        env.update(
+            OUTPUT_IMAGE=str(directory / "image.png"), HOME=str(scratch), USERPROFILE=str(scratch),
+            TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch), MPLCONFIGDIR=str(scratch),
+            MPLBACKEND="Agg", CUDA_VISIBLE_DEVICES="", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
+        )
+        with subprocess.Popen(
+            [sys.executable, "-I", "-X", "utf8", str(script)], cwd=directory, env=env,
+            start_new_session=(os.name == "posix"), stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, bufsize=0,
+        ) as process:
+            diagnostics = bytearray()
+            reader = Thread(target=read_diagnostics, args=(process.stderr, diagnostics), daemon=True)
+            reader.start()
+            timed_out = False
+            try:
+                process.wait(timeout=config["render_timeout"])
+            except subprocess.TimeoutExpired:
+                timed_out = True
+            finally:
+                if os.name == "posix":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                elif process.poll() is None:
+                    try:
+                        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    if process.poll() is None:
+                        process.kill()
+                process.wait()
+                reader.join(timeout=1)
+            if timed_out:
+                return f"Renderer timed out after {config['render_timeout']} seconds."
+            if process.returncode:
+                return diagnostics.decode("utf-8", errors="replace").strip() or f"Renderer exit status {process.returncode}"
     target = directory / "image.png"
     try:
         if target.is_file() and not target.is_symlink() and target.stat().st_size <= 32 * 1024 * 1024:

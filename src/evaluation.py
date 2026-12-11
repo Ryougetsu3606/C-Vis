@@ -37,7 +37,7 @@ def choices_in(question):
     markers = list(CHOICE_MARKER.finditer(question))
     labels = "".join((match[1] or match[2]).upper() for match in markers)
     if len(markers) >= 2 and labels == LETTERS[:len(markers)]:
-        return [question[mark.end():next_mark.start()].strip()
+        return [question[mark.end():next_mark.start()].strip().removesuffix(",").rstrip()
                 for mark, next_mark in zip(markers, markers[1:])] + [question[markers[-1].end():].strip()]
     return []
 

@@ -57,7 +57,8 @@ def _expression(value):
                      ("{", "("), ("}", ")"), ("$", ""), ("`", "")):
         text = text.replace(old, new)
     text = re.sub(r"\b\d{1,3}(?:,\d{3})+(?:\.\d+)?", lambda m: m[0].replace(",", ""), text)
-    text = re.sub(r"\\circ|°|\\%|%", "", text)
+    text = re.sub(r"\\circ|°", "", text).replace(r"\%", "%")
+    text = re.sub(r"(?<=[\d)])\s*%", "*(1/100)", text)
     text = re.sub(r"\s*(?:(?:square|cubic)\s+)?(?:units?|degrees?|radians?|centimeters?|centimetres?|millimeters?|meters?|metres?|kilometers?|litres?|liters?|cm|mm|km|kg|seconds?|minutes?|hours?|m|s)(?:\s*(?:\*\*|\^)?\s*\(?[23]\)?)?\s*$", "", text, flags=re.I)
     if re.fullmatch(r"[-+]?0+\d+", text.strip()):
         text = str(int(text))

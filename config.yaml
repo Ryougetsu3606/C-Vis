@@ -32,7 +32,6 @@ synthesis:
   render_repairs: 2
   render_timeout: 60
   render_workers: 8
-  render_image: cvis-render
 
 inference:
   generation_gpus: 4

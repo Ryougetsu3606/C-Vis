@@ -36,6 +36,8 @@ python scripts/download.py
 ```
 
 ### Train
+The renderer runs generated plotting scripts in a separate process using the current Python environment. The subprocess has the filesystem and network permissions of the calling account.
+
 ```bash
 bash scripts/run_qwen35.sh
 bash scripts/run_qwen3vl.sh
